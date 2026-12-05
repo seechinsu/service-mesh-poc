@@ -131,6 +131,11 @@ jobs:
             echo "Skipping: consul/agent/*.hcl not added yet (Step 1/4)."
           fi
 
+      - name: Verify pinned Consul and Envoy together
+        if: ${{ hashFiles('scripts/mesh-compatibility.sh') != '' && hashFiles('scripts/apply-baseline.sh') != '' }}
+        timeout-minutes: 5
+        run: bash scripts/mesh-compatibility.sh
+
   terraform-ecs:
     name: Terraform Validation (ECS)
     runs-on: ubuntu-latest
