@@ -33,3 +33,17 @@ subprojects {
         }
     }
 }
+
+// Opt-in used by docker/app.Dockerfile. Only Spring Boot application modules honour
+// -PbootJarOutputDir; without it Gradle keeps its default build/libs layout and file name.
+subprojects {
+    plugins.withId("org.springframework.boot") {
+        val bootJarOutputDir = providers.gradleProperty("bootJarOutputDir")
+        tasks.withType<org.springframework.boot.gradle.tasks.bundling.BootJar>().configureEach {
+            if (bootJarOutputDir.isPresent) {
+                destinationDirectory.set(file(bootJarOutputDir.get()))
+                archiveFileName.set("app.jar")
+            }
+        }
+    }
+}

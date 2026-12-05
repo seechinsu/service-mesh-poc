@@ -17,19 +17,11 @@ RUN set -eu; \
       *) echo "Unsupported APP_MODULE: ${APP_MODULE}" >&2; exit 1 ;; \
     esac; \
     chmod +x ./gradlew; \
-    ./gradlew --no-daemon ":services:${APP_MODULE}:bootJar"; \
-    boot_jar=""; \
-    count=0; \
-    for jar in "services/${APP_MODULE}/build/libs"/*.jar; do \
-      [ -f "${jar}" ] || continue; \
-      case "${jar}" in \
-        *-plain.jar) continue ;; \
-      esac; \
-      boot_jar="${jar}"; \
-      count=$((count + 1)); \
-    done; \
-    if [ "${count}" -ne 1 ]; then \
-      echo "Expected exactly one executable boot jar for ${APP_MODULE}, found ${count}" >&2; \
+    boot_jar_dir="$(mktemp -d)"; \
+    ./gradlew --no-daemon ":services:${APP_MODULE}:bootJar" "-PbootJarOutputDir=${boot_jar_dir}"; \
+    boot_jar="${boot_jar_dir}/app.jar"; \
+    if [ ! -s "${boot_jar}" ]; then \
+      echo "ERROR: ${APP_MODULE} bootJar did not produce ${boot_jar} (missing or empty); refusing to package a stale or glob-matched jar" >&2; \
       exit 1; \
     fi; \
     cp "${boot_jar}" /workspace/app.jar
