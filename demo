@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+usage() {
+  cat <<'EOF'
+Usage: ./demo <command> [args]
+
+Local Docker Compose commands:
+  doctor [--ecs]    Verify host prerequisites (local Compose or AWS ECS mode)
+  compose-graph     Compose Cosmo Router router.json + supergraph.graphql offline (Step 3)
+  up                Build and start the local Consul + Envoy + DGS + gRPC mesh (Step 4)
+  security          Run mTLS, L7 gRPC RBAC, and live intention toggle proofs (Step 5)
+  traffic           Run HTTP/2 gRPC 80/20 canary and X-Canary routing proofs (Step 6)
+  resilience        Run Envoy gRPC retry and timeout proofs (Step 6)
+  verify            Run all local proofs and restore baseline (Step 8)
+  reset             Reapply committed baseline Consul config entries (Step 5)
+  down              Tear down local POC containers, volumes, and network (Step 4)
+
+AWS ECS Fargate + S3/CloudFront commands (Step 8, run from operator shell):
+  ecs push          Build and push Spring Boot + Cosmo Router images to ECR
+  ecs push-frontend Build React SPA with Bun, sync to S3, and invalidate CloudFront
+  ecs deploy        Apply Terraform, configure Consul entries, and publish frontend
+  ecs apply-config  Apply baseline Consul config entries to ECS dev-server via ECS Exec
+  ecs verify        Run end-to-end mesh proofs against CloudFront + ECS Exec
+  ecs destroy       Empty S3 bucket and destroy all Terraform-managed AWS resources
+EOF
+}
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  doctor)
+    exec "${ROOT_DIR}/scripts/preflight.sh" "$@"
+    ;;
+  help|-h|--help)
+    usage
+    ;;
+  compose-graph|up|security|traffic|resilience|verify|reset|down|ecs)
+    echo "Command '${cmd}' is not implemented yet. Follow .opencode/plans/service-mesh-poc.md to build it." >&2
+    exit 2
+    ;;
+  *)
+    echo "Unknown command: ${cmd}" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
