@@ -7,6 +7,11 @@
 # Honors standard Consul CLI environment variables (CONSUL_HTTP_ADDR,
 # CONSUL_HTTP_TOKEN, CONSUL_CACERT, etc.) without assuming Docker, a host
 # address, or credentials. Never applies files from consul/scenarios/.
+#
+# The exact required baseline filenames are listed in one ordered manifest
+# below. Every entry is validated as a readable regular file before the first
+# write, so a partial directory can never be partially applied, and files not
+# listed in the manifest are never written.
 
 set -eu
 
@@ -21,10 +26,13 @@ Apply shared baseline Consul config entries in dependency order:
   4. service-splitter   (30-splitter-*.hcl)
   5. service-router     (40-router-*.hcl)
 
+The 17 required baseline files are validated up front and only then applied
+in dependency order. Unlisted files, including replacements in
+consul/scenarios/, are never applied.
+
 Arguments:
   ENTRIES_DIR   Directory containing baseline *.hcl entries.
                 Defaults to $ENTRIES_DIR if set, otherwise <repo>/consul/entries.
-                Scenario replacements in consul/scenarios/ are never applied.
 
 Environment:
   CONSUL_BIN    Consul CLI executable name or path (default: consul).
@@ -65,38 +73,71 @@ if [ ! -d "$ENTRIES_DIR" ]; then
   exit 1
 fi
 
+# Single ordered manifest: "<phase label>|<baseline filename>".
+# Drives both the preflight validation loop and the write loop.
+run_manifest() {
+  entry_callback="$1"
+
+  while IFS='|' read -r manifest_phase manifest_name; do
+    [ -n "$manifest_name" ] || continue
+    "$entry_callback" "$manifest_phase" "$manifest_name"
+  done <<'BASELINE_MANIFEST'
+service-defaults|00-defaults-graphql-router.hcl
+service-defaults|00-defaults-inventory-service.hcl
+service-defaults|00-defaults-order-service.hcl
+service-defaults|00-defaults-payment-service.hcl
+service-defaults|00-defaults-pricing-service.hcl
+service-defaults|00-defaults-shipping-service.hcl
+service-defaults|00-defaults-user-service.hcl
+service-intentions|10-intentions-default-deny.hcl
+service-intentions|10-intentions-inventory-service.hcl
+service-intentions|10-intentions-order-service.hcl
+service-intentions|10-intentions-payment-service.hcl
+service-intentions|10-intentions-pricing-service.hcl
+service-intentions|10-intentions-shipping-service.hcl
+service-intentions|10-intentions-user-service.hcl
+service-resolver|20-resolver-pricing-service.hcl
+service-splitter|30-splitter-pricing-service.hcl
+service-router|40-router-pricing-service.hcl
+BASELINE_MANIFEST
+}
+
+validate_entry() {
+  entry_phase="$1"
+  entry_name="$2"
+  entry_file="$ENTRIES_DIR/$entry_name"
+
+  if [ ! -e "$entry_file" ]; then
+    printf 'error: missing required baseline entry for %s: %s\n' "$entry_phase" "$entry_file" >&2
+    exit 1
+  fi
+  if [ ! -f "$entry_file" ]; then
+    printf 'error: expected regular file for %s: %s\n' "$entry_phase" "$entry_file" >&2
+    exit 1
+  fi
+  if [ ! -r "$entry_file" ]; then
+    printf 'error: baseline entry not readable for %s: %s\n' "$entry_phase" "$entry_file" >&2
+    exit 1
+  fi
+}
+
+apply_entry() {
+  entry_phase="$1"
+  entry_name="$2"
+  entry_file="$ENTRIES_DIR/$entry_name"
+
+  printf 'Applying [%s] %s\n' "$entry_phase" "$entry_name"
+  "$CONSUL_BIN" config write "$entry_file"
+}
+
+# Preflight: validate every required entry before issuing any write.
+run_manifest validate_entry
+
 CONSUL_BIN="${CONSUL_BIN:-consul}"
 if ! command -v "$CONSUL_BIN" >/dev/null 2>&1; then
   printf 'error: consul executable not found: %s\n' "$CONSUL_BIN" >&2
   exit 127
 fi
 
-apply_phase() {
-  phase_label="$1"
-  prefix="$2"
-  matched=0
-
-  for entry in "$ENTRIES_DIR"/"$prefix"*.hcl; do
-    if [ ! -e "$entry" ]; then
-      continue
-    fi
-    if [ ! -f "$entry" ]; then
-      printf 'error: expected regular file for %s: %s\n' "$phase_label" "$entry" >&2
-      exit 1
-    fi
-    matched=1
-    printf 'Applying [%s] %s\n' "$phase_label" "${entry##*/}"
-    "$CONSUL_BIN" config write "$entry"
-  done
-
-  if [ "$matched" -eq 0 ]; then
-    printf 'error: no %s entries matching %s*.hcl in %s\n' "$phase_label" "$prefix" "$ENTRIES_DIR" >&2
-    exit 1
-  fi
-}
-
-apply_phase "service-defaults"   "00-defaults-"
-apply_phase "service-intentions" "10-intentions-"
-apply_phase "service-resolver"   "20-resolver-"
-apply_phase "service-splitter"   "30-splitter-"
-apply_phase "service-router"     "40-router-"
+# Apply the same manifest in the same order, failing fast on the first error.
+run_manifest apply_entry

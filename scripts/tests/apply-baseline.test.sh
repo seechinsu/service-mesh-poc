@@ -26,6 +26,13 @@ fi
 STUB
 chmod +x "$FAKE_BIN/consul"
 
+# Pin the applier to this test's private stub so an inherited CONSUL_BIN can
+# never reach a real Consul, and drop stub/path-specific variables that could
+# leak in from the caller's environment.
+export CONSUL_BIN="$FAKE_BIN/consul"
+unset FAKE_CONSUL_LOG FAKE_CONSUL_FAIL_ON ENTRIES_DIR
+unset CONSUL_HTTP_ADDR CONSUL_CACERT CONSUL_HTTP_TOKEN
+
 PASS_COUNT=0
 
 fail() {
@@ -106,6 +113,11 @@ PATH="$FAKE_BIN:$PATH" \
 
 mapfile -t custom_lines < "$LOG2"
 assert_eq "${#custom_lines[@]}" "17" "custom dir write count (ignoring unprefixed scenario files)"
+for i in "${!expected_entries[@]}"; do
+  expected_custom_cmd="config write $CUSTOM_DIR/${expected_entries[$i]}"
+  actual_custom_cmd="${custom_lines[$i]#*\|*\|}"
+  assert_eq "$actual_custom_cmd" "$expected_custom_cmd" "custom dir write #$((i + 1)) targets ENTRIES_DIR"
+done
 first_meta="${custom_lines[0]%\|*}"
 assert_eq "$first_meta" "http://10.77.0.10:8500|/etc/consul/ca.pem" "Consul CLI env passthrough"
 if grep -qE 'intentions-inventory-deny-order|splitter-pricing-v1-only' "$LOG2"; then
@@ -122,7 +134,12 @@ PATH="$FAKE_BIN:$PATH" \
   sh "$APPLY_SCRIPT" >/dev/null
 mapfile -t env_dir_lines < "$LOG2B"
 assert_eq "${#env_dir_lines[@]}" "17" "ENTRIES_DIR env var write count"
-pass "ENTRIES_DIR environment variable invocation writes all 17 baseline entries"
+for i in "${!expected_entries[@]}"; do
+  expected_env_dir_cmd="config write $CUSTOM_DIR/${expected_entries[$i]}"
+  actual_env_dir_cmd="${env_dir_lines[$i]#*\|*\|}"
+  assert_eq "$actual_env_dir_cmd" "$expected_env_dir_cmd" "ENTRIES_DIR env write #$((i + 1)) targets custom paths"
+done
+pass "ENTRIES_DIR environment variable invocation writes all 17 baseline entries from the custom directory"
 
 # --- Test 3: Abort immediately on first write failure ---
 LOG3="$TMP_DIR/log3.txt"
@@ -153,5 +170,31 @@ if PATH="$FAKE_BIN:$PATH" FAKE_CONSUL_LOG="$LOG4" sh "$APPLY_SCRIPT" "$REPO_ROOT
 fi
 assert_eq "$(wc -l < "$LOG4" | tr -d ' ')" "0" "zero consul invocations on invalid entries directory"
 pass "rejects missing and scenario-only directories with zero writes"
+
+# --- Test 5: Preflight rejects otherwise complete dirs missing one entry ---
+for missing_entry in "10-intentions-default-deny.hcl" "40-router-pricing-service.hcl"; do
+  partial_dir="$TMP_DIR/partial-${missing_entry%.hcl}"
+  cp -R "$REPO_ROOT/consul/entries" "$partial_dir"
+  rm "$partial_dir/$missing_entry"
+
+  partial_log="$TMP_DIR/log-${missing_entry%.hcl}.txt"
+  : > "$partial_log"
+  set +e
+  partial_stderr="$(PATH="$FAKE_BIN:$PATH" FAKE_CONSUL_LOG="$partial_log" \
+    sh "$APPLY_SCRIPT" "$partial_dir" 2>&1 >/dev/null)"
+  rc=$?
+  set -e
+
+  if [ "$rc" -eq 0 ]; then
+    fail "expected nonzero exit for partial entries dir missing $missing_entry"
+  fi
+  assert_eq "$(wc -l < "$partial_log" | tr -d ' ')" "0" \
+    "zero consul invocations when $missing_entry is missing"
+  case "$partial_stderr" in
+    *"$partial_dir/$missing_entry"*) ;;
+    *) fail "error output must name missing file $partial_dir/$missing_entry (got: $partial_stderr)" ;;
+  esac
+done
+pass "validates otherwise complete dirs missing an early or late entry before any write"
 
 printf 'All %d tests passed.\n' "$PASS_COUNT"
