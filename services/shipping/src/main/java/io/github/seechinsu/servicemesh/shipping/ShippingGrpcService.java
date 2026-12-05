@@ -17,6 +17,8 @@ public class ShippingGrpcService extends ShippingServiceGrpc.ShippingServiceImpl
 
     private static final Logger log = LoggerFactory.getLogger(ShippingGrpcService.class);
 
+    private static final int MAX_UPSTREAM_DETAIL_CHARS = 256;
+
     private final InventoryGrpcClient inventoryClient;
     private final ShippingQuoteCalculator quoteCalculator;
 
@@ -71,8 +73,21 @@ public class ShippingGrpcService extends ShippingServiceGrpc.ShippingServiceImpl
     private static String buildUpstreamErrorDescription(Status upstreamStatus) {
         String upstreamDescription = upstreamStatus.getDescription();
         if (upstreamDescription != null && !upstreamDescription.isBlank()) {
-            return "inventory-service GetStock failed: " + upstreamDescription;
+            return "inventory-service GetStock failed: " + truncateUpstreamDetail(upstreamDescription);
         }
         return "inventory-service GetStock failed with " + upstreamStatus.getCode().name();
+    }
+
+    // grpc-message percent-encodes UTF-8 (up to 9 wire bytes per UTF-16 unit). This cap
+    // leaves room for the prefix and other metadata under the usual 8 KiB limit.
+    private static String truncateUpstreamDetail(String description) {
+        if (description.length() <= MAX_UPSTREAM_DETAIL_CHARS) {
+            return description;
+        }
+        int cut = MAX_UPSTREAM_DETAIL_CHARS;
+        if (Character.isSurrogatePair(description.charAt(cut - 1), description.charAt(cut))) {
+            cut--;
+        }
+        return description.substring(0, cut) + "...";
     }
 }

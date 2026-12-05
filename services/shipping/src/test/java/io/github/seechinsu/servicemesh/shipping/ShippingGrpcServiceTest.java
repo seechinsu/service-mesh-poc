@@ -34,6 +34,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ShippingGrpcServiceTest {
 
+    private static final int INBOUND_METADATA_LIMIT = 8 * 1024;
+
     private Server inventoryServer;
     private ManagedChannel inventoryChannel;
     private Server shippingServer;
@@ -72,6 +74,7 @@ class ShippingGrpcServiceTest {
                 .start();
         inventoryChannel = InProcessChannelBuilder.forName(inventoryServerName)
                 .directExecutor()
+                .maxInboundMetadataSize(INBOUND_METADATA_LIMIT)
                 .build();
 
         InventoryGrpcClient inventoryClient = new InventoryGrpcClient(inventoryChannel, 4000L);
@@ -86,6 +89,7 @@ class ShippingGrpcServiceTest {
                 .start();
         shippingChannel = InProcessChannelBuilder.forName(shippingServerName)
                 .directExecutor()
+                .maxInboundMetadataSize(INBOUND_METADATA_LIMIT)
                 .build();
         shippingStub = ShippingServiceGrpc.newBlockingStub(shippingChannel);
     }
@@ -203,6 +207,44 @@ class ShippingGrpcServiceTest {
         assertEquals(Status.Code.DEADLINE_EXCEEDED, ex.getStatus().getCode());
         assertNotNull(ex.getStatus().getDescription());
         assertTrue(ex.getStatus().getDescription().contains("deadline expired"));
+    }
+
+    @Test
+    void truncatesOversizedUpstreamDescriptionInsteadOfExceedingInboundMetadataLimit() {
+        // Inventory's description fits on its own, but adding Shipping's prefix would exceed the limit.
+        inventoryBehavior.set((request, observer) -> observer.onError(
+                Status.PERMISSION_DENIED
+                        .withDescription("a".repeat(INBOUND_METADATA_LIMIT - 16))
+                        .asRuntimeException()));
+
+        StatusRuntimeException ex = assertThrows(
+                StatusRuntimeException.class,
+                () -> shippingStub.getShippingQuote(
+                        ShippingQuoteRequest.newBuilder().setSku("DUCK-001").build()));
+
+        assertEquals(Status.Code.PERMISSION_DENIED, ex.getStatus().getCode());
+        assertEquals(
+                "inventory-service GetStock failed: " + "a".repeat(256) + "...",
+                ex.getStatus().getDescription());
+    }
+
+    @Test
+    void truncationDoesNotSplitSurrogatePairAtBoundary() {
+        String detailBeforeSurrogatePair = "\u20AC".repeat(255);
+        inventoryBehavior.set((request, observer) -> observer.onError(
+                Status.PERMISSION_DENIED
+                        .withDescription(detailBeforeSurrogatePair + "\uD83D\uDE9A" + "z".repeat(64))
+                        .asRuntimeException()));
+
+        StatusRuntimeException ex = assertThrows(
+                StatusRuntimeException.class,
+                () -> shippingStub.getShippingQuote(
+                        ShippingQuoteRequest.newBuilder().setSku("DUCK-001").build()));
+
+        assertEquals(Status.Code.PERMISSION_DENIED, ex.getStatus().getCode());
+        assertEquals(
+                "inventory-service GetStock failed: " + detailBeforeSurrogatePair + "...",
+                ex.getStatus().getDescription());
     }
 
     @Test
