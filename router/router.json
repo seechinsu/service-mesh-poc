@@ -1,0 +1,270 @@
+{
+  "engineConfig": {
+    "defaultFlushInterval": "500",
+    "datasourceConfigurations": [
+      {
+        "kind": "GRAPHQL",
+        "rootNodes": [
+          {
+            "typeName": "User",
+            "fieldNames": [
+              "id",
+              "name",
+              "tier"
+            ]
+          },
+          {
+            "typeName": "Query",
+            "fieldNames": [
+              "user",
+              "users"
+            ]
+          }
+        ],
+        "overrideFieldPathFromAlias": true,
+        "customGraphql": {
+          "fetch": {
+            "url": {
+              "staticVariableContent": "http://127.0.0.1:9190/graphql"
+            },
+            "method": "POST",
+            "body": {},
+            "baseUrl": {},
+            "path": {}
+          },
+          "subscription": {
+            "enabled": true,
+            "url": {
+              "staticVariableContent": "http://127.0.0.1:9190/graphql"
+            },
+            "protocol": "GRAPHQL_SUBSCRIPTION_PROTOCOL_WS",
+            "websocketSubprotocol": "GRAPHQL_WEBSOCKET_SUBPROTOCOL_AUTO"
+          },
+          "federation": {
+            "enabled": true,
+            "serviceSdl": "extend schema\n  @link(url: \"https://specs.apollo.dev/federation/v2.0\", import: [\"@key\"])\n\nenum UserTier {\n  STANDARD\n  CANARY\n}\n\ntype User @key(fields: \"id\") {\n  id: ID!\n  name: String!\n  tier: UserTier!\n}\n\ntype Query {\n  user(id: ID!): User\n  users: [User!]!\n}\n"
+          },
+          "upstreamSchema": {
+            "key": "4bc75f9a483b763637655a54016277f488df5816"
+          }
+        },
+        "requestTimeoutSeconds": "10",
+        "id": "0",
+        "keys": [
+          {
+            "typeName": "User",
+            "selectionSet": "id"
+          }
+        ]
+      },
+      {
+        "kind": "GRAPHQL",
+        "rootNodes": [
+          {
+            "typeName": "User",
+            "fieldNames": [
+              "id",
+              "quote"
+            ]
+          },
+          {
+            "typeName": "Query",
+            "fieldNames": [
+              "quote",
+              "priceOnly"
+            ]
+          },
+          {
+            "typeName": "Mutation",
+            "fieldNames": [
+              "deleteInventory"
+            ]
+          }
+        ],
+        "childNodes": [
+          {
+            "typeName": "StockHop",
+            "fieldNames": [
+              "sku",
+              "stock",
+              "warehouseZone",
+              "weightGrams",
+              "latencyMs"
+            ]
+          },
+          {
+            "typeName": "PriceHop",
+            "fieldNames": [
+              "sku",
+              "priceCents",
+              "currency",
+              "version",
+              "attempt",
+              "latencyMs"
+            ]
+          },
+          {
+            "typeName": "ShippingHop",
+            "fieldNames": [
+              "carrier",
+              "shippingCents",
+              "currency",
+              "transitDays",
+              "warehouseZone",
+              "weightGrams",
+              "inventoryLatencyMs",
+              "latencyMs"
+            ]
+          },
+          {
+            "typeName": "PaymentHop",
+            "fieldNames": [
+              "status",
+              "receiptId",
+              "latencyMs"
+            ]
+          },
+          {
+            "typeName": "QuoteResult",
+            "fieldNames": [
+              "sku",
+              "scenario",
+              "stock",
+              "price",
+              "shipping",
+              "payment",
+              "totalCents"
+            ]
+          },
+          {
+            "typeName": "DeleteInventoryResult",
+            "fieldNames": [
+              "sku",
+              "deleted",
+              "latencyMs"
+            ]
+          }
+        ],
+        "overrideFieldPathFromAlias": true,
+        "customGraphql": {
+          "fetch": {
+            "url": {
+              "staticVariableContent": "http://127.0.0.1:9195/graphql"
+            },
+            "method": "POST",
+            "body": {},
+            "baseUrl": {},
+            "path": {}
+          },
+          "subscription": {
+            "enabled": true,
+            "url": {
+              "staticVariableContent": "http://127.0.0.1:9195/graphql"
+            },
+            "protocol": "GRAPHQL_SUBSCRIPTION_PROTOCOL_WS",
+            "websocketSubprotocol": "GRAPHQL_WEBSOCKET_SUBPROTOCOL_AUTO"
+          },
+          "federation": {
+            "enabled": true,
+            "serviceSdl": "extend schema\n  @link(url: \"https://specs.apollo.dev/federation/v2.0\", import: [\"@key\"])\n\nenum PricingScenario {\n  NORMAL\n  CONTROL\n  RETRY\n  SLOW\n}\n\ntype User @key(fields: \"id\") {\n  id: ID!\n  quote(sku: String = \"rubber-duck\", scenario: PricingScenario = NORMAL): QuoteResult!\n}\n\ntype StockHop {\n  sku: String!\n  stock: Int!\n  warehouseZone: String!\n  weightGrams: Int!\n  latencyMs: Int!\n}\n\ntype PriceHop {\n  sku: String!\n  priceCents: Int!\n  currency: String!\n  version: String!\n  attempt: Int!\n  latencyMs: Int!\n}\n\ntype ShippingHop {\n  carrier: String!\n  shippingCents: Int!\n  currency: String!\n  transitDays: Int!\n  warehouseZone: String!\n  weightGrams: Int!\n  inventoryLatencyMs: Int!\n  latencyMs: Int!\n}\n\ntype PaymentHop {\n  status: String!\n  receiptId: String!\n  latencyMs: Int!\n}\n\ntype QuoteResult {\n  sku: String!\n  scenario: PricingScenario!\n  stock: StockHop\n  price: PriceHop\n  shipping: ShippingHop\n  payment: PaymentHop\n  totalCents: Int\n}\n\ntype DeleteInventoryResult {\n  sku: String!\n  deleted: Boolean!\n  latencyMs: Int!\n}\n\ntype Query {\n  quote(sku: String = \"rubber-duck\", scenario: PricingScenario = NORMAL): QuoteResult!\n  priceOnly(sku: String = \"rubber-duck\", scenario: PricingScenario = NORMAL): PriceHop!\n}\n\ntype Mutation {\n  deleteInventory(sku: String = \"rubber-duck\"): DeleteInventoryResult!\n}\n"
+          },
+          "upstreamSchema": {
+            "key": "f90c063ce9b12374aa214485743e7b6a9269b986"
+          }
+        },
+        "requestTimeoutSeconds": "10",
+        "id": "1",
+        "keys": [
+          {
+            "typeName": "User",
+            "selectionSet": "id"
+          }
+        ]
+      }
+    ],
+    "fieldConfigurations": [
+      {
+        "typeName": "User",
+        "fieldName": "quote",
+        "argumentsConfiguration": [
+          {
+            "name": "sku",
+            "sourceType": "FIELD_ARGUMENT"
+          },
+          {
+            "name": "scenario",
+            "sourceType": "FIELD_ARGUMENT"
+          }
+        ]
+      },
+      {
+        "typeName": "Query",
+        "fieldName": "user",
+        "argumentsConfiguration": [
+          {
+            "name": "id",
+            "sourceType": "FIELD_ARGUMENT"
+          }
+        ]
+      },
+      {
+        "typeName": "Query",
+        "fieldName": "quote",
+        "argumentsConfiguration": [
+          {
+            "name": "sku",
+            "sourceType": "FIELD_ARGUMENT"
+          },
+          {
+            "name": "scenario",
+            "sourceType": "FIELD_ARGUMENT"
+          }
+        ]
+      },
+      {
+        "typeName": "Query",
+        "fieldName": "priceOnly",
+        "argumentsConfiguration": [
+          {
+            "name": "sku",
+            "sourceType": "FIELD_ARGUMENT"
+          },
+          {
+            "name": "scenario",
+            "sourceType": "FIELD_ARGUMENT"
+          }
+        ]
+      },
+      {
+        "typeName": "Mutation",
+        "fieldName": "deleteInventory",
+        "argumentsConfiguration": [
+          {
+            "name": "sku",
+            "sourceType": "FIELD_ARGUMENT"
+          }
+        ]
+      }
+    ],
+    "graphqlSchema": "schema {\n  query: Query\n  mutation: Mutation\n}\n\nenum UserTier {\n  STANDARD\n  CANARY\n}\n\ntype User {\n  id: ID!\n  name: String!\n  tier: UserTier!\n  quote(sku: String = \"rubber-duck\", scenario: PricingScenario = NORMAL): QuoteResult!\n}\n\ntype Query {\n  user(id: ID!): User\n  users: [User!]!\n  quote(sku: String = \"rubber-duck\", scenario: PricingScenario = NORMAL): QuoteResult!\n  priceOnly(sku: String = \"rubber-duck\", scenario: PricingScenario = NORMAL): PriceHop!\n}\n\nenum PricingScenario {\n  NORMAL\n  CONTROL\n  RETRY\n  SLOW\n}\n\ntype StockHop {\n  sku: String!\n  stock: Int!\n  warehouseZone: String!\n  weightGrams: Int!\n  latencyMs: Int!\n}\n\ntype PriceHop {\n  sku: String!\n  priceCents: Int!\n  currency: String!\n  version: String!\n  attempt: Int!\n  latencyMs: Int!\n}\n\ntype ShippingHop {\n  carrier: String!\n  shippingCents: Int!\n  currency: String!\n  transitDays: Int!\n  warehouseZone: String!\n  weightGrams: Int!\n  inventoryLatencyMs: Int!\n  latencyMs: Int!\n}\n\ntype PaymentHop {\n  status: String!\n  receiptId: String!\n  latencyMs: Int!\n}\n\ntype QuoteResult {\n  sku: String!\n  scenario: PricingScenario!\n  stock: StockHop\n  price: PriceHop\n  shipping: ShippingHop\n  payment: PaymentHop\n  totalCents: Int\n}\n\ntype DeleteInventoryResult {\n  sku: String!\n  deleted: Boolean!\n  latencyMs: Int!\n}\n\ntype Mutation {\n  deleteInventory(sku: String = \"rubber-duck\"): DeleteInventoryResult!\n}",
+    "stringStorage": {
+      "4bc75f9a483b763637655a54016277f488df5816": "schema {\n  query: Query\n}\n\ndirective @key(fields: openfed__FieldSet!, resolvable: Boolean = true) repeatable on INTERFACE | OBJECT\n\ndirective @link(as: String, for: link__Purpose, import: [link__Import], url: String!) repeatable on SCHEMA\n\ntype Query {\n  user(id: ID!): User\n  users: [User!]!\n}\n\ntype User @key(fields: \"id\") {\n  id: ID!\n  name: String!\n  tier: UserTier!\n}\n\nenum UserTier {\n  CANARY\n  STANDARD\n}\n\nscalar link__Import\n\nenum link__Purpose {\n  EXECUTION\n  SECURITY\n}\n\nscalar openfed__FieldSet",
+      "f90c063ce9b12374aa214485743e7b6a9269b986": "schema {\n  query: Query\n  mutation: Mutation\n}\n\ndirective @key(fields: openfed__FieldSet!, resolvable: Boolean = true) repeatable on INTERFACE | OBJECT\n\ndirective @link(as: String, for: link__Purpose, import: [link__Import], url: String!) repeatable on SCHEMA\n\ntype DeleteInventoryResult {\n  deleted: Boolean!\n  latencyMs: Int!\n  sku: String!\n}\n\ntype Mutation {\n  deleteInventory(sku: String = \"rubber-duck\"): DeleteInventoryResult!\n}\n\ntype PaymentHop {\n  latencyMs: Int!\n  receiptId: String!\n  status: String!\n}\n\ntype PriceHop {\n  attempt: Int!\n  currency: String!\n  latencyMs: Int!\n  priceCents: Int!\n  sku: String!\n  version: String!\n}\n\nenum PricingScenario {\n  CONTROL\n  NORMAL\n  RETRY\n  SLOW\n}\n\ntype Query {\n  priceOnly(scenario: PricingScenario = NORMAL, sku: String = \"rubber-duck\"): PriceHop!\n  quote(scenario: PricingScenario = NORMAL, sku: String = \"rubber-duck\"): QuoteResult!\n}\n\ntype QuoteResult {\n  payment: PaymentHop\n  price: PriceHop\n  scenario: PricingScenario!\n  shipping: ShippingHop\n  sku: String!\n  stock: StockHop\n  totalCents: Int\n}\n\ntype ShippingHop {\n  carrier: String!\n  currency: String!\n  inventoryLatencyMs: Int!\n  latencyMs: Int!\n  shippingCents: Int!\n  transitDays: Int!\n  warehouseZone: String!\n  weightGrams: Int!\n}\n\ntype StockHop {\n  latencyMs: Int!\n  sku: String!\n  stock: Int!\n  warehouseZone: String!\n  weightGrams: Int!\n}\n\ntype User @key(fields: \"id\") {\n  id: ID!\n  quote(scenario: PricingScenario = NORMAL, sku: String = \"rubber-duck\"): QuoteResult!\n}\n\nscalar link__Import\n\nenum link__Purpose {\n  EXECUTION\n  SECURITY\n}\n\nscalar openfed__FieldSet"
+    }
+  },
+  "version": "00000000-0000-0000-0000-000000000000",
+  "subgraphs": [
+    {
+      "id": "0",
+      "name": "user-service",
+      "routingUrl": "http://127.0.0.1:9190/graphql"
+    },
+    {
+      "id": "1",
+      "name": "order-service",
+      "routingUrl": "http://127.0.0.1:9195/graphql"
+    }
+  ],
+  "featureFlagConfigs": {},
+  "compatibilityVersion": "1:0.68.3"
+}

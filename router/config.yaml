@@ -1,0 +1,36 @@
+version: "1"
+listen_addr: "127.0.0.1:3002"
+graphql_path: "/api/graphql"
+health_check_path: "/health"
+# The subgraph URLs are Envoy listeners in the same network namespace.
+localhost_fallback_inside_docker: false
+
+execution_config:
+  file:
+    path: "router.json"
+    watch: false
+
+headers:
+  all:
+    request:
+      - op: propagate
+        named: X-Canary
+      - op: propagate
+        named: X-Demo-Id
+      - op: propagate
+        named: X-Fail-First
+
+subgraph_error_propagation:
+  enabled: true
+  mode: pass-through
+  omit_extensions: false
+  attach_service_name: true
+  allow_all_extension_fields: true
+
+introspection:
+  enabled: true
+
+telemetry:
+  metrics:
+    prometheus:
+      enabled: false
