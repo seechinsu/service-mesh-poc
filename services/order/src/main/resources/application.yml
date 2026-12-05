@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: order-service
+  graphql:
+    http:
+      path: /graphql
+
+server:
+  address: 127.0.0.1
+  port: 8080
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+logging:
+  structured:
+    format:
+      console: logstash
+
+order:
+  upstreams:
+    inventory: ${INVENTORY_GRPC_TARGET:127.0.0.1:9191}
+    pricing: ${PRICING_GRPC_TARGET:127.0.0.1:9192}
+    shipping: ${SHIPPING_GRPC_TARGET:127.0.0.1:9193}
+    payment: ${PAYMENT_GRPC_TARGET:127.0.0.1:9194}
+  grpc-deadline-ms: ${ORDER_GRPC_DEADLINE_MS:8000}
