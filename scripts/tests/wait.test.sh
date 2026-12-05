@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+test -f "$root/services/order/build.gradle.kts"
+test -f "$root/services/order/src/main/resources/schema/schema.graphqls"
+
 wait_script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/wait.sh"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT

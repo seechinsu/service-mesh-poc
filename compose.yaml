@@ -40,6 +40,7 @@ services:
       mesh:
         ipv4_address: 10.77.0.10
     healthcheck:
+      # curl and jq are in hashicorp/consul:2.1.1. A missing one blocks every sidecar.
       test:
         - CMD-SHELL
         - >-
@@ -95,7 +96,7 @@ services:
       graphql-router:
         condition: service_healthy
     environment:
-      # The frontend listens here on port 3000; its upstream stays on 127.0.0.1:3002.
+      # Wave 6 frontend binds this bridge address:3000. The router stays on 127.0.0.1:3002.
       FRONTEND_HOST: *router-ipv4-address
     restart: "no"
 
@@ -112,7 +113,7 @@ services:
     <<: *spring-app
     build:
       <<: *app-build
-      args: { APP_MODULE: order }
+      args: { APP_MODULE: order } # build input: services/order
     networks:
       mesh:
         ipv4_address: 10.77.0.20
