@@ -1,0 +1,37 @@
+server:
+  address: 127.0.0.1
+  port: 8080
+
+spring:
+  application:
+    name: pricing-service
+  grpc:
+    server:
+      # Boot 4.2 binds the address as an InetAddress and the port separately.
+      address: 127.0.0.1
+      port: 9090
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+logging:
+  structured:
+    format:
+      console: logstash
+
+pricing:
+  version: ${PRICING_VERSION:v1}
+  demo-mode: ${PRICING_DEMO_MODE:true}
+  slow-delay-ms: ${PRICING_SLOW_DELAY_MS:5000}
