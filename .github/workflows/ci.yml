@@ -122,12 +122,19 @@ jobs:
       - name: Validate Consul agent config if present
         run: |
           if [ -d consul/agent ] && compgen -G "consul/agent/*.hcl" >/dev/null; then
+            # Mount outside /consul/config: the stock entrypoint chowns that path,
+            # which fails on a read-only bind mount.
             docker run --rm \
-              -v "$PWD/consul/agent:/consul/config:ro" \
-              hashicorp/consul:2.1.1 validate /consul/config
+              -v "$PWD/consul/agent:/consul/agent:ro" \
+              hashicorp/consul:2.1.1 validate /consul/agent
           else
             echo "Skipping: consul/agent/*.hcl not added yet (Step 1/4)."
           fi
+
+      - name: Verify pinned Consul and Envoy together
+        if: ${{ hashFiles('scripts/mesh-compatibility.sh') != '' && hashFiles('scripts/apply-baseline.sh') != '' }}
+        timeout-minutes: 5
+        run: bash scripts/mesh-compatibility.sh
 
   terraform-ecs:
     name: Terraform Validation (ECS)
