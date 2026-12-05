@@ -1,0 +1,73 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+enum PricingScenario {
+  NORMAL
+  CONTROL
+  RETRY
+  SLOW
+}
+
+type User @key(fields: "id") {
+  id: ID!
+  quote(sku: String = "rubber-duck", scenario: PricingScenario = NORMAL): QuoteResult!
+}
+
+type StockHop {
+  sku: String!
+  stock: Int!
+  warehouseZone: String!
+  weightGrams: Int!
+  latencyMs: Int!
+}
+
+type PriceHop {
+  sku: String!
+  priceCents: Int!
+  currency: String!
+  version: String!
+  attempt: Int!
+  latencyMs: Int!
+}
+
+type ShippingHop {
+  carrier: String!
+  shippingCents: Int!
+  currency: String!
+  transitDays: Int!
+  warehouseZone: String!
+  weightGrams: Int!
+  inventoryLatencyMs: Int!
+  latencyMs: Int!
+}
+
+type PaymentHop {
+  status: String!
+  receiptId: String!
+  latencyMs: Int!
+}
+
+type QuoteResult {
+  sku: String!
+  scenario: PricingScenario!
+  stock: StockHop
+  price: PriceHop
+  shipping: ShippingHop
+  payment: PaymentHop
+  totalCents: Int
+}
+
+type DeleteInventoryResult {
+  sku: String!
+  deleted: Boolean!
+  latencyMs: Int!
+}
+
+type Query {
+  quote(sku: String = "rubber-duck", scenario: PricingScenario = NORMAL): QuoteResult!
+  priceOnly(sku: String = "rubber-duck", scenario: PricingScenario = NORMAL): PriceHop!
+}
+
+type Mutation {
+  deleteInventory(sku: String = "rubber-duck"): DeleteInventoryResult!
+}
