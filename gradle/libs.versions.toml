@@ -1,0 +1,49 @@
+[versions]
+java = "25"
+spring-boot = "4.2.0"
+dgs = "12.2.0"
+dgs-codegen = "8.9.0"
+protobuf-plugin = "0.10.1"
+# Codegen tool versions aligned with Spring Boot 4.2.0 BOM (protobuf-java 4.36.2, grpc-java 1.84.1)
+protobuf = "4.36.2"
+grpc = "1.84.1"
+
+[libraries]
+# Platforms / BOMs
+spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+dgs-platform = { module = "com.netflix.graphql.dgs:graphql-dgs-platform-dependencies", version.ref = "dgs" }
+
+# Spring Boot 4.2.0 starters (versions managed by spring-boot-dependencies)
+spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
+spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
+spring-boot-starter-grpc-server = { module = "org.springframework.boot:spring-boot-starter-grpc-server" }
+spring-boot-starter-grpc-server-test = { module = "org.springframework.boot:spring-boot-starter-grpc-server-test" }
+spring-boot-starter-grpc-client = { module = "org.springframework.boot:spring-boot-starter-grpc-client" }
+spring-boot-starter-grpc-client-test = { module = "org.springframework.boot:spring-boot-starter-grpc-client-test" }
+spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+
+# Netflix DGS 12.2.0 starters (versions managed by dgs-platform)
+dgs-starter = { module = "com.netflix.graphql.dgs:dgs-starter" }
+dgs-starter-test = { module = "com.netflix.graphql.dgs:dgs-starter-test" }
+
+# Protobuf & gRPC runtimes (versions managed by spring-boot-dependencies)
+protobuf-java = { module = "com.google.protobuf:protobuf-java" }
+grpc-api = { module = "io.grpc:grpc-api" }
+grpc-protobuf = { module = "io.grpc:grpc-protobuf" }
+grpc-stub = { module = "io.grpc:grpc-stub" }
+grpc-inprocess = { module = "io.grpc:grpc-inprocess" }
+grpc-testing = { module = "io.grpc:grpc-testing" }
+
+# Protobuf & gRPC codegen tools (pinned to match Spring Boot 4.2.0 BOM)
+protoc = { module = "com.google.protobuf:protoc", version.ref = "protobuf" }
+protoc-gen-grpc-java = { module = "io.grpc:protoc-gen-grpc-java", version.ref = "grpc" }
+
+# Testing (versions managed by spring-boot-dependencies)
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+dgs-codegen = { id = "com.netflix.dgs.codegen", version.ref = "dgs-codegen" }
+protobuf = { id = "com.google.protobuf", version.ref = "protobuf-plugin" }

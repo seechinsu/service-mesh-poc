@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package inventory;
+
+option java_multiple_files = true;
+option java_package = "io.github.seechinsu.servicemesh.proto.inventory";
+
+service InventoryService {
+  rpc GetStock (GetStockRequest) returns (GetStockResponse);
+  rpc DeleteStock (DeleteStockRequest) returns (DeleteStockResponse);
+}
+
+message GetStockRequest {
+  string sku = 1;
+}
+
+message GetStockResponse {
+  int32 stock = 1;
+  string warehouse_zone = 2;
+  int32 weight_grams = 3;
+}
+
+message DeleteStockRequest {
+  string sku = 1;
+}
+
+message DeleteStockResponse {
+  bool deleted = 1;
+}

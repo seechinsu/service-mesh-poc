@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package shipping;
+
+option java_multiple_files = true;
+option java_package = "io.github.seechinsu.servicemesh.proto.shipping";
+
+service ShippingService {
+  rpc GetShippingQuote (ShippingQuoteRequest) returns (ShippingQuoteResponse);
+}
+
+message ShippingQuoteRequest {
+  string sku = 1;
+}
+
+message ShippingQuoteResponse {
+  string carrier = 1;
+  int64 shipping_cents = 2;
+  string currency = 3;
+  int32 transit_days = 4;
+  string warehouse_zone = 5;
+  int32 weight_grams = 6;
+  int64 inventory_latency_ms = 7;
+}
