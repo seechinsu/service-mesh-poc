@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package pricing;
+
+option java_multiple_files = true;
+option java_package = "io.github.seechinsu.servicemesh.proto.pricing";
+
+service PricingService {
+  rpc GetPrice (PriceRequest) returns (PriceResponse);
+  rpc GetControlPrice (PriceRequest) returns (PriceResponse);
+  rpc GetRetryPrice (PriceRequest) returns (PriceResponse);
+  rpc GetSlowPrice (PriceRequest) returns (PriceResponse);
+}
+
+message PriceRequest {
+  string sku = 1;
+}
+
+message PriceResponse {
+  int64 price_cents = 1;
+  string currency = 2;
+  string version = 3;
+  int32 attempt = 4;
+}

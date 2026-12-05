@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package payment;
+
+option java_multiple_files = true;
+option java_package = "io.github.seechinsu.servicemesh.proto.payment";
+
+service PaymentService {
+  rpc AuthorizePayment (AuthorizePaymentRequest) returns (AuthorizePaymentResponse);
+}
+
+message AuthorizePaymentRequest {
+  string sku = 1;
+  int64 amount_cents = 2;
+  string currency = 3;
+}
+
+message AuthorizePaymentResponse {
+  string status = 1;
+  string receipt_id = 2;
+}
