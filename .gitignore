@@ -1,0 +1,53 @@
+# Gradle & Java
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+*.class
+*.jar
+*.war
+*.ear
+hs_err_pid*
+replay_pid*
+
+# Frontend (Bun / Vite / React)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/coverage/
+
+# Terraform
+infra/ecs/.terraform/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Local env, secrets & certs
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+.consul-data/
+tmp/
+
+# IDE & OS
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,159 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repo-checks:
+    name: Repo & Shell Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Verify ignore files and executable demo CLI
+        run: |
+          test -f .gitignore
+          test -f .dockerignore
+          test -x ./demo
+          ./demo --help >/dev/null
+
+      - name: Bash syntax and ShellCheck
+        run: |
+          bash -n ./demo
+          for f in scripts/*.sh router/*.sh; do
+            [ -e "$f" ] || continue
+            bash -n "$f"
+          done
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck ./demo scripts/*.sh
+          fi
+
+      - name: Run local preflight check
+        run: ./demo doctor
+
+  java-gradle:
+    name: Java 25 & Gradle Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for Gradle wrapper
+        id: check
+        run: |
+          if [ -f ./gradlew ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping: gradlew not added yet (Step 2)."
+          fi
+
+      - name: Set up Java 25 (Temurin)
+        if: steps.check.outputs.present == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        if: steps.check.outputs.present == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and test Java services
+        if: steps.check.outputs.present == 'true'
+        run: ./gradlew check --no-daemon
+
+  frontend-bun:
+    name: Frontend (Bun + React)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for frontend package
+        id: check
+        run: |
+          if [ -f frontend/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping: frontend/package.json not added yet (Step 3)."
+          fi
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.check.outputs.present == 'true'
+        with:
+          bun-version: 1.4.5
+
+      - name: Install, typecheck, test, and build frontend
+        if: steps.check.outputs.present == 'true'
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run test
+          bun run build
+
+  consul-and-compose:
+    name: Consul & Compose Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Compose file if present
+        run: |
+          if [ -f compose.yaml ]; then
+            docker compose config -q
+          else
+            echo "Skipping: compose.yaml not added yet (Step 4)."
+          fi
+
+      - name: Validate Consul agent config if present
+        run: |
+          if [ -d consul/agent ] && compgen -G "consul/agent/*.hcl" >/dev/null; then
+            docker run --rm \
+              -v "$PWD/consul/agent:/consul/config:ro" \
+              hashicorp/consul:2.1.1 validate /consul/config
+          else
+            echo "Skipping: consul/agent/*.hcl not added yet (Step 1/4)."
+          fi
+
+  terraform-ecs:
+    name: Terraform Validation (ECS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for Terraform files
+        id: check
+        run: |
+          if [ -d infra/ecs ] && compgen -G "infra/ecs/*.tf" >/dev/null; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping: infra/ecs/*.tf not added yet (Step 7)."
+          fi
+
+      - name: Set up Terraform
+        if: steps.check.outputs.present == 'true'
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.17.3'
+
+      - name: Format check and validate Terraform
+        if: steps.check.outputs.present == 'true'
+        run: |
+          terraform fmt -check -recursive infra/ecs
+          terraform -chdir=infra/ecs init -backend=false
+          terraform -chdir=infra/ecs validate
