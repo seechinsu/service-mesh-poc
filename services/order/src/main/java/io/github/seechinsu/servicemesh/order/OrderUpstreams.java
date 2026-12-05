@@ -74,30 +74,18 @@ final class OrderUpstreams {
             throw failure;
         }
         PriceResponse price = rpc.response();
-        int priceCents;
-        try {
-            priceCents = toGraphqlInt("pricing-service", rpc.latencyMs(), "priceCents",
-                    price.getPriceCents(), price.getAttempt());
-        } catch (MeshUpstreamException failure) {
-            logPricing(headers, scenario, failure.grpcStatus(), price.getVersion(), price.getAttempt());
-            throw failure;
-        }
         logPricing(headers, scenario, Status.Code.OK, price.getVersion(), price.getAttempt());
-        return new PriceHop(sku, priceCents, price.getCurrency(),
-                price.getVersion(), price.getAttempt(), rpc.latencyMs());
+        return new PriceHop(sku, rpc.graphqlInt("priceCents", price.getPriceCents(), price.getAttempt()),
+                price.getCurrency(), price.getVersion(), price.getAttempt(), rpc.latencyMs());
     }
 
     ShippingHop shipping(String sku, DemoHeaders headers) {
         ShippingQuoteRequest request = ShippingQuoteRequest.newBuilder().setSku(sku).build();
         var rpc = call("shipping-service", shipping, headers, stub -> stub.getShippingQuote(request));
         var quote = rpc.response();
-        int shippingCents = toGraphqlInt("shipping-service", rpc.latencyMs(), "shippingCents",
-                quote.getShippingCents(), null);
-        int inventoryLatencyMs = toGraphqlInt("shipping-service", rpc.latencyMs(), "inventoryLatencyMs",
-                quote.getInventoryLatencyMs(), null);
-        return new ShippingHop(quote.getCarrier(), shippingCents, quote.getCurrency(),
-                quote.getTransitDays(), quote.getWarehouseZone(), quote.getWeightGrams(),
-                inventoryLatencyMs, rpc.latencyMs());
+        return new ShippingHop(quote.getCarrier(), rpc.graphqlInt("shippingCents", quote.getShippingCents(), null),
+                quote.getCurrency(), quote.getTransitDays(), quote.getWarehouseZone(), quote.getWeightGrams(),
+                rpc.graphqlInt("inventoryLatencyMs", quote.getInventoryLatencyMs(), null), rpc.latencyMs());
     }
 
     PaymentHop authorize(String sku, int totalCents, String currency, DemoHeaders headers) {
@@ -119,18 +107,10 @@ final class OrderUpstreams {
         try {
             T response = invoke.apply(stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers.metadata()))
                     .withDeadlineAfter(deadlineMs, TimeUnit.MILLISECONDS));
-            return new RpcResult<>(response, elapsedMs(start));
+            return new RpcResult<>(response, elapsedMs(start), service);
         } catch (StatusRuntimeException failure) {
             throw new MeshUpstreamException(service, elapsedMs(start), failure);
         }
-    }
-
-    private static int toGraphqlInt(String service, int latencyMs, String field, long value, Integer attempt) {
-        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
-            throw new MeshUpstreamException(service, Status.Code.OUT_OF_RANGE, latencyMs,
-                    service + " returned out-of-range " + field, attempt);
-        }
-        return (int) value;
     }
 
     private static int elapsedMs(long start) {
@@ -149,6 +129,13 @@ final class OrderUpstreams {
                 .log("Pricing exchange");
     }
 
-    private record RpcResult<T>(T response, int latencyMs) {
+    private record RpcResult<T>(T response, int latencyMs, String service) {
+        int graphqlInt(String field, long value, Integer attempt) {
+            if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+                throw new MeshUpstreamException(service, Status.Code.OUT_OF_RANGE, latencyMs,
+                        service + " returned out-of-range " + field, attempt);
+            }
+            return (int) value;
+        }
     }
 }
