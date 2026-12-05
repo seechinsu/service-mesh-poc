@@ -1,0 +1,244 @@
+name: service-mesh-poc
+
+x-spring-app: &spring-app
+  cpus: "1.0"
+  mem_limit: 512m
+  environment: &spring-environment
+    JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=1 -XX:MaxRAMPercentage=50.0"
+  restart: "no"
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+    interval: 5s
+    timeout: 2s
+    retries: 20
+    start_period: 20s
+
+x-app-build: &app-build
+  context: .
+  dockerfile: docker/app.Dockerfile
+
+x-envoy-sidecar: &envoy-sidecar
+  build:
+    context: .
+    dockerfile: docker/envoy.Dockerfile
+  mem_limit: 128m
+  restart: "no"
+
+services:
+  consul:
+    image: hashicorp/consul:2.1.1
+    command: ["agent", "-dev", "-config-dir=/consul/agent"]
+    volumes:
+      # The stock entrypoint chowns /consul/config; mount outside it.
+      - ./consul/agent:/consul/agent:ro
+    ports:
+      - "127.0.0.1:8500:8500"
+    networks:
+      mesh:
+        ipv4_address: 10.77.0.10
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          set -o pipefail;
+          curl -fsS --max-time 1 http://127.0.0.1:8500/v1/status/leader |
+          jq -e 'type == "string" and length > 0' >/dev/null &&
+          curl -fsS --max-time 1 http://127.0.0.1:8500/v1/connect/ca/roots |
+          jq -e '.Roots | type == "array" and length > 0' >/dev/null
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mesh-init:
+    image: hashicorp/consul:2.1.1
+    depends_on:
+      consul:
+        condition: service_healthy
+    environment:
+      CONSUL_HTTP_ADDR: http://10.77.0.10:8500
+    volumes:
+      - ./consul/entries:/consul/entries:ro
+      - ./scripts/apply-baseline.sh:/scripts/apply-baseline.sh:ro
+    entrypoint: ["/bin/sh", "/scripts/apply-baseline.sh", "/consul/entries"]
+    restart: "no"
+    networks: [mesh]
+
+  graphql-router:
+    build:
+      context: .
+      dockerfile: docker/router.Dockerfile
+    cpus: "0.5"
+    mem_limit: 256m
+    restart: "no"
+    networks:
+      mesh:
+        ipv4_address: 10.77.0.15
+    # The namespace owner publishes the shared frontend's port, not the router's.
+    # Published traffic targets the bridge IP, not the namespace's loopback.
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3002/health || exit 1"]
+      interval: 5s
+      timeout: 2s
+      retries: 20
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    network_mode: "service:graphql-router"
+    depends_on:
+      graphql-router:
+        condition: service_healthy
+    restart: "no"
+
+  user:
+    <<: *spring-app
+    build:
+      <<: *app-build
+      args: { APP_MODULE: user }
+    networks:
+      mesh:
+        ipv4_address: 10.77.0.26
+
+  order:
+    <<: *spring-app
+    build:
+      <<: *app-build
+      args: { APP_MODULE: order }
+    networks:
+      mesh:
+        ipv4_address: 10.77.0.20
+
+  inventory:
+    <<: *spring-app
+    build:
+      <<: *app-build
+      args: { APP_MODULE: inventory }
+    networks:
+      mesh:
+        ipv4_address: 10.77.0.21
+
+  pricing-v1:
+    <<: *spring-app
+    build:
+      <<: *app-build
+      args: { APP_MODULE: pricing }
+    environment:
+      <<: *spring-environment
+      PRICING_VERSION: v1
+      PRICING_DEMO_MODE: "true"
+    networks:
+      mesh:
+        ipv4_address: 10.77.0.22
+
+  pricing-v2:
+    <<: *spring-app
+    build:
+      <<: *app-build
+      args: { APP_MODULE: pricing }
+    environment:
+      <<: *spring-environment
+      PRICING_VERSION: v2
+      PRICING_DEMO_MODE: "true"
+    networks:
+      mesh:
+        ipv4_address: 10.77.0.23
+
+  shipping:
+    <<: *spring-app
+    build:
+      <<: *app-build
+      args: { APP_MODULE: shipping }
+    networks:
+      mesh:
+        ipv4_address: 10.77.0.24
+
+  payment:
+    <<: *spring-app
+    build:
+      <<: *app-build
+      args: { APP_MODULE: payment }
+    networks:
+      mesh:
+        ipv4_address: 10.77.0.25
+
+  graphql-router-envoy:
+    <<: *envoy-sidecar
+    network_mode: "service:graphql-router"
+    depends_on:
+      mesh-init: { condition: service_completed_successfully }
+      graphql-router: { condition: service_healthy }
+    command: ["-sidecar-for=graphql-router", "-http-addr=http://10.77.0.10:8500",
+              "-grpc-addr=http://10.77.0.10:8502", "-admin-bind=127.0.0.1:19000", "--", "--concurrency", "1"]
+
+  user-envoy:
+    <<: *envoy-sidecar
+    network_mode: "service:user"
+    depends_on:
+      mesh-init: { condition: service_completed_successfully }
+      user: { condition: service_healthy }
+    command: ["-sidecar-for=user-service", "-http-addr=http://10.77.0.10:8500",
+              "-grpc-addr=http://10.77.0.10:8502", "-admin-bind=127.0.0.1:19000", "--", "--concurrency", "1"]
+
+  order-envoy:
+    <<: *envoy-sidecar
+    network_mode: "service:order"
+    depends_on:
+      mesh-init: { condition: service_completed_successfully }
+      order: { condition: service_healthy }
+    command: ["-sidecar-for=order-service", "-http-addr=http://10.77.0.10:8500",
+              "-grpc-addr=http://10.77.0.10:8502", "-admin-bind=127.0.0.1:19000", "--", "--concurrency", "1"]
+
+  inventory-envoy:
+    <<: *envoy-sidecar
+    network_mode: "service:inventory"
+    depends_on:
+      mesh-init: { condition: service_completed_successfully }
+      inventory: { condition: service_healthy }
+    command: ["-sidecar-for=inventory-service", "-http-addr=http://10.77.0.10:8500",
+              "-grpc-addr=http://10.77.0.10:8502", "-admin-bind=127.0.0.1:19000", "--", "--concurrency", "1"]
+
+  pricing-v1-envoy:
+    <<: *envoy-sidecar
+    network_mode: "service:pricing-v1"
+    depends_on:
+      mesh-init: { condition: service_completed_successfully }
+      pricing-v1: { condition: service_healthy }
+    command: ["-sidecar-for=pricing-v1", "-http-addr=http://10.77.0.10:8500",
+              "-grpc-addr=http://10.77.0.10:8502", "-admin-bind=127.0.0.1:19000", "--", "--concurrency", "1"]
+
+  pricing-v2-envoy:
+    <<: *envoy-sidecar
+    network_mode: "service:pricing-v2"
+    depends_on:
+      mesh-init: { condition: service_completed_successfully }
+      pricing-v2: { condition: service_healthy }
+    command: ["-sidecar-for=pricing-v2", "-http-addr=http://10.77.0.10:8500",
+              "-grpc-addr=http://10.77.0.10:8502", "-admin-bind=127.0.0.1:19000", "--", "--concurrency", "1"]
+
+  shipping-envoy:
+    <<: *envoy-sidecar
+    network_mode: "service:shipping"
+    depends_on:
+      mesh-init: { condition: service_completed_successfully }
+      shipping: { condition: service_healthy }
+    command: ["-sidecar-for=shipping-service", "-http-addr=http://10.77.0.10:8500",
+              "-grpc-addr=http://10.77.0.10:8502", "-admin-bind=127.0.0.1:19000", "--", "--concurrency", "1"]
+
+  payment-envoy:
+    <<: *envoy-sidecar
+    network_mode: "service:payment"
+    depends_on:
+      mesh-init: { condition: service_completed_successfully }
+      payment: { condition: service_healthy }
+    command: ["-sidecar-for=payment-service", "-http-addr=http://10.77.0.10:8500",
+              "-grpc-addr=http://10.77.0.10:8502", "-admin-bind=127.0.0.1:19000", "--", "--concurrency", "1"]
+
+networks:
+  mesh:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24
