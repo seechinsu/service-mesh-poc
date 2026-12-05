@@ -1,5 +1,5 @@
 # Local Docker Compose Consul dev-server config (10.77.0.10 on 10.77.0.0/24).
-# Dev mode is selected at runtime via: consul agent -dev -config-dir=/consul/config
+# Dev mode is selected at runtime via: consul agent -dev -config-dir=/consul/agent
 datacenter = "dc1"
 node_name  = "consul"
 data_dir   = "/consul/data"

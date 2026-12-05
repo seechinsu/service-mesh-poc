@@ -19,8 +19,8 @@ Plain HCL config for the local Docker Compose Consul dev server (`server.hcl`) a
 ## Expected Runtime Invocation
 
 ```bash
-# Consul dev server (on 10.77.0.10, mounting ./consul/agent:/consul/config:ro)
-consul agent -dev -config-dir=/consul/config
+# Consul dev server (on 10.77.0.10, mounting ./consul/agent:/consul/agent:ro)
+consul agent -dev -config-dir=/consul/agent
 
 # Envoy sidecar image built from docker/envoy.Dockerfile (sharing target app network namespace)
 # Entrypoint is: ["/usr/local/bin/consul", "connect", "envoy"] (non-root user: envoy)
@@ -33,5 +33,13 @@ consul agent -dev -config-dir=/consul/config
 ## Static Validation
 
 ```bash
+# Native Consul CLI (same version as the mesh)
 consul validate consul/agent
+
+# Docker alternative (stock image entrypoint user)
+docker run --rm \
+  -v "$PWD/consul/agent:/consul/agent:ro" \
+  hashicorp/consul:2.1.1 validate /consul/agent
 ```
+
+The Docker mount deliberately avoids `/consul/config`: the stock `hashicorp/consul` entrypoint tries to `chown` that path, which fails on a read-only bind mount.
