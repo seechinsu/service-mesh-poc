@@ -38,7 +38,10 @@ case "$cmd" in
   help|-h|--help)
     usage
     ;;
-  compose-graph|up|security|traffic|resilience|verify|reset|down|ecs)
+  compose-graph)
+    exec "${ROOT_DIR}/router/compose-supergraph.sh" "$@"
+    ;;
+  up|security|traffic|resilience|verify|reset|down|ecs)
     echo "Command '${cmd}' is not implemented yet. Follow .opencode/plans/service-mesh-poc.md to build it." >&2
     exit 2
     ;;

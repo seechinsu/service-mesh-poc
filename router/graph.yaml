@@ -1,0 +1,10 @@
+version: 1
+subgraphs:
+  - name: user-service
+    routing_url: http://127.0.0.1:9190/graphql
+    schema:
+      file: ../services/user/src/main/resources/schema/schema.graphqls
+  - name: order-service
+    routing_url: http://127.0.0.1:9195/graphql
+    schema:
+      file: ../services/order/src/main/resources/schema/schema.graphqls
