@@ -28,6 +28,14 @@ final class MeshUpstreamException extends RuntimeException {
         this.attempt = parseAttempt(cause.getStatus().getDescription());
     }
 
+    MeshUpstreamException(String service, Status.Code grpcStatus, int latencyMs, String message, Integer attempt) {
+        super(message);
+        this.service = service;
+        this.grpcStatus = grpcStatus;
+        this.latencyMs = latencyMs;
+        this.attempt = attempt;
+    }
+
     Status.Code grpcStatus() {
         return grpcStatus;
     }

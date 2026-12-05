@@ -155,6 +155,48 @@ class OrderSubgraphTest {
     }
 
     @Test
+    void quoteHandlesOutOfRangePriceWithoutDroppingHealthyHops() {
+        ExecutionResult result = dgs.execute(QUOTE.formatted("(sku: \"price-overflow\")"));
+        assertThat(meshError(result, "pricing-service", "OUT_OF_RANGE")).containsEntry("attempt", 1);
+        assertThat(quote(result))
+                .containsEntry("stock", Map.of("stock", 42, "warehouseZone", "us-east-a", "weightGrams", 250))
+                .containsEntry("price", null)
+                .containsEntry("shipping", Map.of("carrier", "DuckPost", "shippingCents", 499, "currency", "USD",
+                        "transitDays", 2, "warehouseZone", "us-east-a", "weightGrams", 250, "inventoryLatencyMs", 17))
+                .containsEntry("payment", null)
+                .containsEntry("totalCents", null);
+        assertThat(upstreams.calls).extracting(Call::method)
+                .containsExactly("GetStock", "GetPrice", "GetShippingQuote");
+    }
+
+    @Test
+    void quoteHandlesOutOfRangeShippingWithoutDroppingPriceOrPayment() {
+        ExecutionResult result = dgs.execute(QUOTE.formatted("(sku: \"shipping-overflow\")"));
+        assertThat(meshError(result, "shipping-service", "OUT_OF_RANGE")).doesNotContainKey("attempt");
+        assertThat(quote(result))
+                .containsEntry("stock", Map.of("stock", 42, "warehouseZone", "us-east-a", "weightGrams", 250))
+                .containsEntry("price", Map.of("priceCents", 1999, "currency", "USD", "version", "v1", "attempt", 1))
+                .containsEntry("shipping", null)
+                .containsEntry("payment", Map.of("status", "AUTHORIZED", "receiptId", "shipping-overflow-USD-1999"))
+                .containsEntry("totalCents", 1999);
+    }
+
+    @Test
+    void quoteHandlesTotalOverflowWithoutDroppingHopsOrAuthorizingTruncatedAmount() {
+        ExecutionResult result = dgs.execute(QUOTE.formatted("(sku: \"total-overflow\")"));
+        assertThat(meshError(result, "order-service", "OUT_OF_RANGE")).doesNotContainKey("attempt");
+        assertThat(quote(result))
+                .containsEntry("stock", Map.of("stock", 42, "warehouseZone", "us-east-a", "weightGrams", 250))
+                .containsEntry("price", Map.of("priceCents", Integer.MAX_VALUE, "currency", "USD", "version", "v1", "attempt", 1))
+                .containsEntry("shipping", Map.of("carrier", "DuckPost", "shippingCents", 499, "currency", "USD",
+                        "transitDays", 2, "warehouseZone", "us-east-a", "weightGrams", 250, "inventoryLatencyMs", 17))
+                .containsEntry("payment", null)
+                .containsEntry("totalCents", null);
+        assertThat(upstreams.calls).extracting(Call::method)
+                .containsExactly("GetStock", "GetPrice", "GetShippingQuote");
+    }
+
+    @Test
     void deleteInventoryMapsPermissionDenied() {
         ExecutionResult result = dgs.execute("mutation { deleteInventory { deleted } }");
         assertThat(meshError(result, "inventory-service", "PERMISSION_DENIED")).doesNotContainKey("attempt");

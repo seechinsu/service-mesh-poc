@@ -53,7 +53,7 @@ class InProcessUpstreams implements ServerInterceptor {
                             throw Status.PERMISSION_DENIED.asRuntimeException();
                         })).build())
                 .addService(ServerServiceDefinition.builder(PricingServiceGrpc.getServiceDescriptor())
-                        .addMethod(rpc(PricingServiceGrpc.getGetPriceMethod(), request -> price(1)))
+                        .addMethod(rpc(PricingServiceGrpc.getGetPriceMethod(), request -> priceForSku(request.getSku(), 1)))
                         .addMethod(rpc(PricingServiceGrpc.getGetControlPriceMethod(),
                                 request -> priceOrFail(request, Status.UNAVAILABLE.withDescription("failure attempt=1"))))
                         .addMethod(rpc(PricingServiceGrpc.getGetRetryPriceMethod(), request -> price(2)))
@@ -62,7 +62,9 @@ class InProcessUpstreams implements ServerInterceptor {
                 .addService(ServerServiceDefinition.builder(ShippingServiceGrpc.getServiceDescriptor())
                         .addMethod(rpc(ShippingServiceGrpc.getGetShippingQuoteMethod(), request -> {
                             denyIfRequested(request.getSku());
-                            return ShippingQuoteResponse.newBuilder().setCarrier("DuckPost").setShippingCents(499)
+                            long shippingCents = "shipping-overflow".equals(request.getSku())
+                                    ? (long) Integer.MAX_VALUE + 1L : 499L;
+                            return ShippingQuoteResponse.newBuilder().setCarrier("DuckPost").setShippingCents(shippingCents)
                                     .setCurrency("USD").setTransitDays(2).setWarehouseZone("us-east-a")
                                     .setWeightGrams(250).setInventoryLatencyMs(17).build();
                         })).build())
@@ -130,9 +132,18 @@ class InProcessUpstreams implements ServerInterceptor {
         }));
     }
 
-    private static PriceResponse price(int attempt) {
-        return PriceResponse.newBuilder().setPriceCents(1999).setCurrency("USD").setVersion("v1")
+    private static PriceResponse priceForSku(String sku, int attempt) {
+        long cents = switch (sku) {
+            case "price-overflow" -> (long) Integer.MAX_VALUE + 1L;
+            case "total-overflow" -> Integer.MAX_VALUE;
+            default -> 1999L;
+        };
+        return PriceResponse.newBuilder().setPriceCents(cents).setCurrency("USD").setVersion("v1")
                 .setAttempt(attempt).build();
+    }
+
+    private static PriceResponse price(int attempt) {
+        return priceForSku("rubber-duck", attempt);
     }
 
     private static void denyIfRequested(String sku) {

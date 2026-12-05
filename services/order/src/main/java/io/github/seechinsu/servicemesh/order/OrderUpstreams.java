@@ -74,8 +74,16 @@ final class OrderUpstreams {
             throw failure;
         }
         PriceResponse price = rpc.response();
+        int priceCents;
+        try {
+            priceCents = toGraphqlInt("pricing-service", rpc.latencyMs(), "priceCents",
+                    price.getPriceCents(), price.getAttempt());
+        } catch (MeshUpstreamException failure) {
+            logPricing(headers, scenario, failure.grpcStatus(), price.getVersion(), price.getAttempt());
+            throw failure;
+        }
         logPricing(headers, scenario, Status.Code.OK, price.getVersion(), price.getAttempt());
-        return new PriceHop(sku, Math.toIntExact(price.getPriceCents()), price.getCurrency(),
+        return new PriceHop(sku, priceCents, price.getCurrency(),
                 price.getVersion(), price.getAttempt(), rpc.latencyMs());
     }
 
@@ -83,9 +91,13 @@ final class OrderUpstreams {
         ShippingQuoteRequest request = ShippingQuoteRequest.newBuilder().setSku(sku).build();
         var rpc = call("shipping-service", shipping, headers, stub -> stub.getShippingQuote(request));
         var quote = rpc.response();
-        return new ShippingHop(quote.getCarrier(), Math.toIntExact(quote.getShippingCents()), quote.getCurrency(),
+        int shippingCents = toGraphqlInt("shipping-service", rpc.latencyMs(), "shippingCents",
+                quote.getShippingCents(), null);
+        int inventoryLatencyMs = toGraphqlInt("shipping-service", rpc.latencyMs(), "inventoryLatencyMs",
+                quote.getInventoryLatencyMs(), null);
+        return new ShippingHop(quote.getCarrier(), shippingCents, quote.getCurrency(),
                 quote.getTransitDays(), quote.getWarehouseZone(), quote.getWeightGrams(),
-                Math.toIntExact(quote.getInventoryLatencyMs()), rpc.latencyMs());
+                inventoryLatencyMs, rpc.latencyMs());
     }
 
     PaymentHop authorize(String sku, int totalCents, String currency, DemoHeaders headers) {
@@ -113,8 +125,17 @@ final class OrderUpstreams {
         }
     }
 
+    private static int toGraphqlInt(String service, int latencyMs, String field, long value, Integer attempt) {
+        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            throw new MeshUpstreamException(service, Status.Code.OUT_OF_RANGE, latencyMs,
+                    service + " returned out-of-range " + field, attempt);
+        }
+        return (int) value;
+    }
+
     private static int elapsedMs(long start) {
-        return Math.toIntExact(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        long millis = TimeUnit.NANOSECONDS.toMillis(Math.max(0L, System.nanoTime() - start));
+        return (int) Math.min(Integer.MAX_VALUE, millis);
     }
 
     private static void logPricing(DemoHeaders headers, PricingScenario scenario, Status.Code status,

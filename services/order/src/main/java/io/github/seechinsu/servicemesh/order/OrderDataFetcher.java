@@ -17,6 +17,7 @@ import io.github.seechinsu.servicemesh.order.generated.types.QuoteResult;
 import io.github.seechinsu.servicemesh.order.generated.types.ShippingHop;
 import io.github.seechinsu.servicemesh.order.generated.types.StockHop;
 import io.github.seechinsu.servicemesh.order.generated.types.User;
+import io.grpc.Status;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -79,9 +80,15 @@ public class OrderDataFetcher {
         Integer total = null;
         PaymentHop payment = null;
         if (price != null) {
-            int amount = Math.addExact(price.getPriceCents(), shipping == null ? 0 : shipping.getShippingCents());
-            total = amount;
-            payment = hop(result, environment, () -> upstreams.authorize(sku, amount, price.getCurrency(), headers));
+            long totalLong = (long) price.getPriceCents() + (shipping == null ? 0L : (long) shipping.getShippingCents());
+            if (totalLong < Integer.MIN_VALUE || totalLong > Integer.MAX_VALUE) {
+                result.error(new MeshUpstreamException("order-service", Status.Code.OUT_OF_RANGE, 0,
+                        "quote totalCents overflows 32-bit GraphQL Int", null).toGraphQLError(environment));
+            } else {
+                int amount = (int) totalLong;
+                total = amount;
+                payment = hop(result, environment, () -> upstreams.authorize(sku, amount, price.getCurrency(), headers));
+            }
         }
         return result.data(new QuoteResult(sku, scenario, stock, price, shipping, payment, total)).build();
     }
