@@ -1,0 +1,7 @@
+aws_region          = "us-east-1"
+name_prefix         = "mesh-poc"
+vpc_cidr            = "10.78.0.0/16"
+cpu_architecture    = "ARM64"
+image_tag           = "latest"
+allowed_cidr_blocks = []
+log_retention_days  = 7
