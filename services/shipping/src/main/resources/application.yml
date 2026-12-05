@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: shipping-service
+  grpc:
+    server:
+      address: 127.0.0.1
+      port: 9090
+
+server:
+  address: 127.0.0.1
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+shipping:
+  inventory-target: ${INVENTORY_GRPC_TARGET:127.0.0.1:9191}
+  inventory-deadline-ms: ${INVENTORY_DEADLINE_MS:4000}
