@@ -17,14 +17,8 @@ RUN set -eu; \
       *) echo "Unsupported APP_MODULE: ${APP_MODULE}" >&2; exit 1 ;; \
     esac; \
     chmod +x ./gradlew; \
-    boot_jar_dir="$(mktemp -d)"; \
-    ./gradlew --no-daemon ":services:${APP_MODULE}:bootJar" "-PbootJarOutputDir=${boot_jar_dir}"; \
-    boot_jar="${boot_jar_dir}/app.jar"; \
-    if [ ! -s "${boot_jar}" ]; then \
-      echo "ERROR: ${APP_MODULE} bootJar did not produce ${boot_jar} (missing or empty); refusing to package a stale or glob-matched jar" >&2; \
-      exit 1; \
-    fi; \
-    cp "${boot_jar}" /workspace/app.jar
+    ./gradlew --no-daemon ":services:${APP_MODULE}:cleanBootJar" ":services:${APP_MODULE}:stageBootJar"; \
+    cp "build/container/${APP_MODULE}/app.jar" /workspace/app.jar
 
 FROM eclipse-temurin:25-jre-noble
 

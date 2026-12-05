@@ -1,3 +1,5 @@
+import org.springframework.boot.gradle.tasks.bundling.BootJar
+
 plugins {
     base
     alias(libs.plugins.spring.boot) apply false
@@ -32,18 +34,14 @@ subprojects {
             useJUnitPlatform()
         }
     }
-}
 
-// Opt-in used by docker/app.Dockerfile. Only Spring Boot application modules honour
-// -PbootJarOutputDir; without it Gradle keeps its default build/libs layout and file name.
-subprojects {
     plugins.withId("org.springframework.boot") {
-        val bootJarOutputDir = providers.gradleProperty("bootJarOutputDir")
-        tasks.withType<org.springframework.boot.gradle.tasks.bundling.BootJar>().configureEach {
-            if (bootJarOutputDir.isPresent) {
-                destinationDirectory.set(file(bootJarOutputDir.get()))
-                archiveFileName.set("app.jar")
-            }
+        // Stage the executable Boot jar at a fixed path so the Docker build needs no lib globs.
+        val moduleName = name
+        tasks.register<Sync>("stageBootJar") {
+            from(tasks.named<BootJar>("bootJar").flatMap { it.archiveFile })
+            into(rootProject.layout.buildDirectory.dir("container/$moduleName"))
+            rename { "app.jar" }
         }
     }
 }
