@@ -13,6 +13,9 @@ x-spring-app: &spring-app
     retries: 20
     start_period: 20s
 
+# Shared by the router's bridge interface and the frontend listener.
+x-router-ipv4-address: &router-ipv4-address 10.77.0.15
+
 x-app-build: &app-build
   context: .
   dockerfile: docker/app.Dockerfile
@@ -72,7 +75,7 @@ services:
     restart: "no"
     networks:
       mesh:
-        ipv4_address: 10.77.0.15
+        ipv4_address: *router-ipv4-address
     # The namespace owner publishes the shared frontend's port, not the router's.
     # Published traffic targets the bridge IP, not the namespace's loopback.
     ports:
@@ -91,6 +94,9 @@ services:
     depends_on:
       graphql-router:
         condition: service_healthy
+    environment:
+      # The frontend listens here on port 3000; its upstream stays on 127.0.0.1:3002.
+      FRONTEND_HOST: *router-ipv4-address
     restart: "no"
 
   user:
