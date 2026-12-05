@@ -11,6 +11,8 @@ import io.github.seechinsu.servicemesh.proto.inventory.InventoryServiceGrpc;
 import io.github.seechinsu.servicemesh.proto.shipping.ShippingQuoteRequest;
 import io.github.seechinsu.servicemesh.proto.shipping.ShippingQuoteResponse;
 import io.github.seechinsu.servicemesh.proto.shipping.ShippingServiceGrpc;
+import io.grpc.Context;
+import io.grpc.Deadline;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -40,6 +42,7 @@ class ShippingGrpcServiceTest {
 
     private final AtomicInteger inventoryCallCount = new AtomicInteger();
     private final AtomicReference<String> lastRequestedSku = new AtomicReference<>();
+    private final AtomicReference<Deadline> lastObservedDeadline = new AtomicReference<>();
     private final AtomicReference<BiConsumer<GetStockRequest, StreamObserver<GetStockResponse>>> inventoryBehavior =
             new AtomicReference<>();
 
@@ -47,6 +50,7 @@ class ShippingGrpcServiceTest {
     void setUp() throws IOException {
         inventoryCallCount.set(0);
         lastRequestedSku.set(null);
+        lastObservedDeadline.set(null);
 
         String inventoryServerName = InProcessServerBuilder.generateName();
         InventoryServiceGrpc.InventoryServiceImplBase stubInventoryService =
@@ -56,6 +60,7 @@ class ShippingGrpcServiceTest {
                             GetStockRequest request, StreamObserver<GetStockResponse> responseObserver) {
                         inventoryCallCount.incrementAndGet();
                         lastRequestedSku.set(request.getSku());
+                        lastObservedDeadline.set(Context.current().getDeadline());
                         inventoryBehavior.get().accept(request, responseObserver);
                     }
                 };
@@ -198,6 +203,43 @@ class ShippingGrpcServiceTest {
         assertEquals(Status.Code.DEADLINE_EXCEEDED, ex.getStatus().getCode());
         assertNotNull(ex.getStatus().getDescription());
         assertTrue(ex.getStatus().getDescription().contains("deadline expired"));
+    }
+
+    @Test
+    void preservesSurroundingWhitespaceOnNonblankSku() {
+        String rawSku = "  DUCK-001  ";
+        inventoryBehavior.set((request, observer) -> {
+            observer.onNext(GetStockResponse.newBuilder()
+                    .setStock(12)
+                    .setWarehouseZone("us-east-a")
+                    .setWeightGrams(300)
+                    .build());
+            observer.onCompleted();
+        });
+
+        shippingStub.getShippingQuote(ShippingQuoteRequest.newBuilder().setSku(rawSku).build());
+
+        assertEquals(1, inventoryCallCount.get());
+        assertEquals(rawSku, lastRequestedSku.get());
+    }
+
+    @Test
+    void outboundInventoryCallCarriesConfiguredDeadline() {
+        inventoryBehavior.set((request, observer) -> {
+            observer.onNext(GetStockResponse.newBuilder()
+                    .setStock(12)
+                    .setWarehouseZone("us-east-a")
+                    .setWeightGrams(300)
+                    .build());
+            observer.onCompleted();
+        });
+
+        shippingStub.getShippingQuote(ShippingQuoteRequest.newBuilder().setSku("DUCK-001").build());
+
+        Deadline deadline = lastObservedDeadline.get();
+        assertNotNull(deadline, "Expected outbound GetStock call to carry a gRPC deadline");
+        long remainingMs = deadline.timeRemaining(TimeUnit.MILLISECONDS);
+        assertTrue(remainingMs > 0L && remainingMs <= 4000L, "Expected deadline in (0, 4000]ms, got " + remainingMs);
     }
 
     private static void shutdownChannel(ManagedChannel channel) throws InterruptedException {

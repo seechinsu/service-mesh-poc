@@ -28,15 +28,14 @@ public class ShippingGrpcService extends ShippingServiceGrpc.ShippingServiceImpl
     @Override
     public void getShippingQuote(
             ShippingQuoteRequest request, StreamObserver<ShippingQuoteResponse> responseObserver) {
-        String rawSku = request.getSku();
-        if (rawSku == null || rawSku.isBlank()) {
+        String sku = request.getSku();
+        if (sku == null || sku.isBlank()) {
             responseObserver.onError(
                     Status.INVALID_ARGUMENT
                             .withDescription("sku must not be blank")
                             .asRuntimeException());
             return;
         }
-        String sku = rawSku.trim();
 
         long startNanos = System.nanoTime();
         GetStockResponse stock;
@@ -45,7 +44,7 @@ public class ShippingGrpcService extends ShippingServiceGrpc.ShippingServiceImpl
         } catch (StatusRuntimeException ex) {
             Status upstreamStatus = ex.getStatus();
             String description = buildUpstreamErrorDescription(upstreamStatus);
-            log.warn("Inventory GetStock failed for sku={} status={}", sku, upstreamStatus.getCode());
+            log.warn("Inventory GetStock failed with status={}", upstreamStatus.getCode());
             responseObserver.onError(
                     upstreamStatus.getCode().toStatus().withDescription(description).asRuntimeException());
             return;
