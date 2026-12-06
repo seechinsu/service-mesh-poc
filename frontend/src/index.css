@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+@layer base {
+  button {
+    @apply cursor-pointer rounded bg-teal-800 px-3 py-2 font-medium hover:bg-teal-700 disabled:cursor-default disabled:opacity-50;
+  }
+}
